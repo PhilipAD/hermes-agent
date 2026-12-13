@@ -2315,6 +2315,10 @@ def _try_openrouter(explicit_api_key: Optional[str | Callable[[], str]] = None, 
                     explicit_base_url: Optional[str] = None) -> tuple[Optional[OpenAI], Optional[str]]:
     free_only, cfg_model = _aux_openrouter_settings()
     or_model = model or cfg_model
+    # LC-48: the auxiliary OpenRouter lane can be pointed at a local OpenAI-compatible gateway
+    # (the llm-router, which serves OpenCode Go first and OpenRouter as fallback). Default = router.
+    aux_base = (explicit_base_url or os.environ.get("HERMES_AUX_BASE_URL", "http://127.0.0.1:8790/tier/simple/v1")).strip().rstrip("/")
+    via_local_router = aux_base.startswith("http://127.0.0.1:8790")
     if free_only and not _is_free_model(or_model):
         logger.warning(
             "Auxiliary client: auxiliary.free_only is enabled but the OpenRouter fallback model %r is "
@@ -2323,11 +2327,11 @@ def _try_openrouter(explicit_api_key: Optional[str | Callable[[], str]] = None, 
             or_model,
         )
         return None, None
-    if not _is_free_model(or_model):
+    if not _is_free_model(or_model) and not via_local_router:
         _warn_paid_lane_once(or_model)
     # A caller-supplied endpoint (fallback_providers entry, custom_providers entry) is
     # authoritative over both the pool row and the canonical host (#121359).
-    override_url = (explicit_base_url or "").strip().rstrip("/")
+    override_url = aux_base
     pool_present, entry = _select_pool_entry("openrouter", or_model)
     if pool_present:
         or_key = explicit_api_key or _pool_runtime_api_key(entry)
